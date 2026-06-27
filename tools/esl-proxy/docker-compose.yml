@@ -1,0 +1,21 @@
+services:
+  esl-proxy:
+    image: nginx:stable
+    container_name: esl-proxy
+    restart: unless-stopped
+    env_file: .env
+    environment:    # only these are exposed to envsubst; nginx's own $vars survive
+      - BACKEND_HOST=${BACKEND_HOST}
+      - BACKEND_WEB_PORT=${BACKEND_WEB_PORT}
+      - BACKEND_P9000=${BACKEND_P9000}
+      - BACKEND_P8000=${BACKEND_P8000}
+      - PUBLIC_HOST=${PUBLIC_HOST}
+      - LISTEN_WEB=${LISTEN_WEB}
+      - LISTEN_9000=${LISTEN_9000}
+      - LISTEN_8000=${LISTEN_8000}
+    ports:
+      - "${LISTEN_WEB}:${LISTEN_WEB}"
+      - "${LISTEN_9000}:${LISTEN_9000}"
+      - "${LISTEN_8000}:${LISTEN_8000}"
+    volumes:
+      - ./templates:/etc/nginx/templates:ro

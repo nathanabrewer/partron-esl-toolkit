@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Product Page — dp layout canvas</title>
+<style>
+  :root{ --bg:#0d1117; --panel:#161b22; --line:#243240; --ink:#e6edf3; --dim:#8b98a5; --accent:#4fc77f; --warn:#e0556a; }
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; height:100%; background:var(--bg); color:var(--ink);
+    font:13px/1.4 -apple-system,Segoe UI,Roboto,sans-serif; }
+  .wrap{ display:flex; gap:18px; padding:16px; align-items:flex-start; flex-wrap:wrap; }
+  h1{ font-size:15px; margin:0 0 2px; }
+  .sub{ color:var(--dim); font-size:12px; margin-bottom:12px; max-width:540px; }
+  .stage{ position:relative; }
+  .phone{ position:relative; background:#000; border-radius:10px; padding:6px; box-shadow:0 10px 40px rgba(0,0,0,.6); }
+  /* canvas = full draggable area incl. below-the-fold scroll zone */
+  .canvas{ position:relative; overflow:hidden; background:#0a0e12; border-radius:6px; touch-action:none; }
+  /* device = the visible screen */
+  .device{ position:absolute; left:0; top:0; width:100%; background:#0E1419; z-index:0; }
+  .grid{ position:absolute; inset:0; z-index:1; pointer-events:none; background-image:linear-gradient(#ffffff10 1px,transparent 1px),linear-gradient(90deg,#ffffff10 1px,transparent 1px); }
+  .chrome{ position:absolute; left:0; right:0; z-index:30; pointer-events:none; }
+  .statusbar{ top:0; background:#11263a; color:#cfe0f0; font-size:10px; display:flex; align-items:center; justify-content:flex-end; padding-right:8px; }
+  .appbar{ background:#11263a; color:#fff; font-weight:700; display:flex; align-items:center; justify-content:space-between; padding:0 14px; font-size:14px; }
+  .appbar small{ font-weight:600; color:#cfe0f0; background:#1c2f44; padding:4px 10px; border-radius:14px; font-size:12px; }
+  .fold{ position:absolute; left:0; right:0; border-top:2px dashed var(--warn); z-index:29; pointer-events:none; }
+  .fold span{ position:absolute; right:6px; top:3px; color:var(--warn); font-size:10px; background:#0a0e12cc; padding:0 4px; }
+  .scrollnote{ position:absolute; left:0; right:0; z-index:2; pointer-events:none; text-align:center; color:#4a5a6a; font-size:11px; letter-spacing:.1em; }
+  .blk{ position:absolute; z-index:10; border:1px solid #3a4b5e; border-radius:6px; background:#1b2530ee; color:#dbe6f0; font-size:11px;
+    display:flex; align-items:center; justify-content:center; text-align:center; user-select:none; cursor:grab; }
+  .blk.sel{ outline:2px solid var(--accent); z-index:20; }
+  .blk.off{ border-color:var(--warn); box-shadow:inset 0 0 0 2px #e0556a40; opacity:.92; }
+  .blk .label{ pointer-events:none; padding:0 4px; white-space:nowrap; overflow:hidden; }
+  .blk .tag{ position:absolute; top:-1px; left:-1px; background:#000d; color:#9fb3c8; font-size:9px; padding:0 3px; border-radius:5px 0 5px 0; pointer-events:none; }
+  .blk .grip{ position:absolute; right:-7px; bottom:-7px; width:24px; height:24px; cursor:nwse-resize; z-index:25;
+    background:radial-gradient(circle at 72% 72%, var(--accent) 0 8px, transparent 9px); }
+  .blk .grip::after{ content:'\2922'; position:absolute; right:3px; bottom:0; color:#0d141b; font-size:11px; font-weight:900; }
+  .blk.image{ background:#11202e; }
+  .blk.wheel{ background:#0f2a1c; border-color:#2e6b45; flex-direction:column; gap:1px; font-weight:700; font-size:10px; }
+  .blk.pill{ background:#222c36; border-radius:18px; }
+  .blk.chip{ background:#16202a; border-radius:16px; color:#cfe0f0; }
+  .blk.raw{ background:#181f27; color:#6f8497; }
+  .blk.raw .label{ width:100%; text-align:left; }
+  .blk.txt{ background:transparent; border:1px dashed #3a4b5e; }
+  .panel{ background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px; width:300px; }
+  .panel h2{ font-size:12px; text-transform:uppercase; letter-spacing:.08em; color:var(--dim); margin:0 0 8px; }
+  .row{ display:flex; gap:6px; margin-bottom:8px; flex-wrap:wrap; align-items:center; }
+  button{ background:#21303f; color:#dbe6f0; border:1px solid #2d3f52; border-radius:8px; padding:6px 10px; font-size:12px; cursor:pointer; }
+  button:hover{ background:#28394b; }
+  button.go{ background:#1f4d33; border-color:#2e6b45; color:#cdeede; }
+  button.add{ background:#1a2430; font-size:11px; padding:5px 9px; }
+  label.chk{ display:flex; align-items:center; gap:6px; color:var(--dim); font-size:12px; }
+  .readout{ font-family:ui-monospace,monospace; font-size:12px; color:#cfe0f0; background:#0d141b; border:1px solid var(--line); border-radius:8px; padding:8px; }
+  .readout b{ color:#fff; }
+  .dims{ display:grid; grid-template-columns:auto 1fr auto 1fr; gap:6px 8px; align-items:center; margin-top:8px; color:var(--dim); font-size:12px; }
+  .dims input{ width:100%; background:#0d141b; color:#cfe0f0; border:1px solid var(--line); border-radius:6px; padding:5px; font-family:ui-monospace,monospace; }
+  textarea{ width:100%; height:110px; background:#0d141b; color:#9fd; border:1px solid var(--line); border-radius:8px; font-family:ui-monospace,monospace; font-size:11px; padding:8px; }
+  .legend{ color:var(--dim); font-size:11px; margin-top:8px; line-height:1.6; }
+  .legend b{ color:var(--warn); }
+  .scaleRow{ display:flex; align-items:center; gap:8px; color:var(--dim); }
+  input[type=range]{ width:120px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div>
+    <h1>Product Page — dp canvas</h1>
+    <div class="sub">Screen = <b id="dimLabel"></b>. <b>Move:</b> drag a block. <b>Resize:</b> drag the green corner or set W/H. The dimmed area below the <span style="color:var(--warn)">red fold line</span> is off-screen (scroll) — blocks there stay fully editable.</div>
+    <div class="stage">
+      <div class="phone" id="phone">
+        <div class="canvas" id="canvas">
+          <div class="device" id="device">
+            <div class="grid" id="grid"></div>
+          </div>
+          <div class="chrome statusbar" id="sb">&#9650; &#9660; &#9211;  6:17</div>
+          <div class="chrome appbar" id="ab"><span>&#10005; Dismiss</span><small>Apply All</small></div>
+          <div class="fold" id="fold"><span>fold &#8593; visible &middot; &#8595; scroll</span></div>
+          <div class="scrollnote" id="snote">&mdash; below the fold (scroll) &mdash;</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Layout</h2>
+    <div class="row">
+      <button class="go" onclick="loadPreset('tidy')">&#9733; Tidy</button>
+      <button onclick="loadPreset('current')">Current</button>
+      <button onclick="loadPreset('compact')">Compact</button>
+      <button onclick="loadPreset('blank')">Blank</button>
+    </div>
+
+    <h2 style="margin-top:12px">Add a block</h2>
+    <div class="row" id="palette"></div>
+
+    <div class="row">
+      <label class="chk"><input type="checkbox" id="snap" checked> snap 8dp</label>
+      <label class="chk"><input type="checkbox" id="gridOn" checked onchange="document.getElementById('grid').style.display=this.checked?'block':'none'"> grid</label>
+    </div>
+    <div class="scaleRow">zoom <input type="range" id="zoom" min="1" max="2.4" step="0.1" value="1.4"> <span id="zlbl">1.4&times;</span></div>
+
+    <h2 style="margin-top:14px">Selected</h2>
+    <div class="readout" id="readout">none</div>
+    <div class="dims" id="dims" style="display:none">
+      <span>X</span><input id="inX" type="number"><span>Y</span><input id="inY" type="number">
+      <span>W</span><input id="inW" type="number"><span>H</span><input id="inH" type="number">
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button onclick="dup()">duplicate</button>
+      <button onclick="delBlock()">delete</button>
+      <button onclick="renameBlock()">rename</button>
+    </div>
+
+    <h2 style="margin-top:14px">Export (dp)</h2>
+    <button onclick="exportJson()">copy positions &rarr;</button>
+    <textarea id="out" placeholder="dp positions — paste into your build to generate the XML layout."></textarea>
+    <div class="legend">Content starts at <b id="contentTop"></b>. The fold is at <b id="foldAt"></b> — blocks below it (red) scroll into view on the real device.</div>
+  </div>
+</div>
+
+<script>
+// ── Device profile (edit for your target screen) ─────────────────────────────
+const SCREEN_W = 320;    // visible width  (dp)
+const SCREEN_H = 533;    // visible height (dp) — the fold
+const CANVAS_H = 1100;   // full editable height incl. scroll zone (dp)
+const CONTENT_TOP = 76;  // y where content begins, below status + app bar (dp)
+const STATUS_H = 24, APPBAR_H = 52;
+
+let scale=1.4, sel=null, blocks=[], uid=0;
+const canvas=document.getElementById('canvas');
+
+document.getElementById('dimLabel').textContent = SCREEN_W+' × '+SCREEN_H+' dp';
+document.getElementById('contentTop').textContent = 'y='+CONTENT_TOP+'dp';
+document.getElementById('foldAt').textContent = 'y='+SCREEN_H+'dp';
+
+function applyScale(){
+  document.getElementById('zlbl').textContent=scale.toFixed(1)+'×';
+  canvas.style.width=SCREEN_W*scale+'px'; canvas.style.height=CANVAS_H*scale+'px';
+  document.getElementById('device').style.height=SCREEN_H*scale+'px';
+  document.getElementById('sb').style.height=STATUS_H*scale+'px';
+  document.getElementById('ab').style.top=STATUS_H*scale+'px';
+  document.getElementById('ab').style.height=APPBAR_H*scale+'px';
+  document.getElementById('fold').style.top=SCREEN_H*scale+'px';
+  document.getElementById('snote').style.top=(SCREEN_H+14)*scale+'px';
+  render();
+}
+document.getElementById('zoom').addEventListener('input',e=>{scale=+e.target.value; applyScale();});
+
+const KINDS=[
+  {k:'image',t:'Image',w:80,h:80,c:'image'},{k:'text',t:'Text',w:140,h:24,c:'txt'},
+  {k:'price',t:'$0.00',w:96,h:32},{k:'pill',t:'Pill',w:88,h:34,c:'pill'},
+  {k:'chip',t:'Chip',w:72,h:30,c:'chip'},{k:'wheel',t:'wheel',w:60,h:120,c:'wheel'},
+  {k:'qtybtn',t:'−',w:48,h:46},{k:'field',t:'label · value',w:200,h:22,c:'raw'},
+];
+const pal=document.getElementById('palette');
+KINDS.forEach(K=>{ const b=document.createElement('button'); b.className='add'; b.textContent='+ '+K.t;
+  b.onclick=()=>{ const nb={id:++uid,n:K.k+uid,t:K.t,x:24,y:120,w:K.w,h:K.h,c:K.c}; blocks.push(nb); sel=nb; render(); }; pal.appendChild(b); });
+
+// Presets use placeholder content — swap in your own product fields.
+const PRESETS={
+  blank:[],
+  tidy:[
+    {n:'image',t:'IMAGE',x:16,y:84,w:204,h:220,c:'image'},
+    {n:'wheel',t:'qty wheel',x:224,y:84,w:88,h:424,c:'wheel'},
+    {n:'name',t:'Sample Product',x:16,y:312,w:204,h:28},
+    {n:'price',t:'$0.00',x:16,y:348,w:98,h:36},
+    {n:'onhand',t:'on hand 0',x:122,y:348,w:98,h:36},
+    {n:'send',t:'⤴',x:16,y:392,w:60,h:36,c:'pill'},
+    {n:'esl',t:'TAG',x:88,y:392,w:60,h:36,c:'pill'},
+    {n:'print',t:'PRINT',x:160,y:392,w:60,h:36,c:'pill'},
+    {n:'qtyminus',t:'−',x:16,y:440,w:56,h:48},
+    {n:'qtyset',t:'set',x:80,y:440,w:72,h:48},
+    {n:'qtyplus',t:'+',x:160,y:440,w:56,h:48},
+    {n:'edit',t:'Edit',x:16,y:496,w:204,h:32,c:'pill'},
+    {n:'rawfields',t:'extra fields…',x:16,y:548,w:296,h:240,c:'raw'},
+  ],
+  current:[
+    {n:'image',t:'IMAGE',x:16,y:84,w:212,h:220,c:'image'},
+    {n:'wheel',t:'qty wheel',x:228,y:170,w:92,h:320,c:'wheel'},
+    {n:'name',t:'name',x:16,y:312,w:212,h:26},
+    {n:'send',t:'⤴ Send',x:16,y:346,w:64,h:34,c:'pill'},
+    {n:'esl',t:'ESL',x:86,y:346,w:60,h:34,c:'pill'},
+    {n:'print',t:'P',x:152,y:346,w:50,h:34,c:'pill'},
+    {n:'price',t:'Price $0.00',x:16,y:392,w:100,h:42},
+    {n:'onhand',t:'On hand',x:120,y:392,w:108,h:42},
+    {n:'qtyminus',t:'−',x:16,y:444,w:60,h:46},{n:'qtyset',t:'set',x:84,y:444,w:76,h:46},{n:'qtyplus',t:'+',x:168,y:444,w:60,h:46},
+    {n:'edit',t:'Edit',x:16,y:500,w:212,h:40},
+    {n:'rawfields',t:'extra fields…',x:16,y:556,w:212,h:240,c:'raw'},
+  ],
+  compact:[
+    {n:'thumb',t:'IMG',x:16,y:84,w:80,h:80,c:'image'},
+    {n:'name',t:'Sample Product',x:104,y:84,w:200,h:24},
+    {n:'meta',t:'sku · upc',x:104,y:110,w:200,h:18,c:'raw'},
+    {n:'price',t:'$0.00',x:104,y:132,w:92,h:32},{n:'onhand',t:'on hand 0',x:200,y:132,w:104,h:32},
+    {n:'send',t:'⤴ Send',x:16,y:176,w:66,h:36,c:'pill'},{n:'esl',t:'ESL',x:88,y:176,w:62,h:36,c:'pill'},
+    {n:'print',t:'P',x:156,y:176,w:52,h:36,c:'pill'},{n:'edit',t:'Edit',x:214,y:176,w:60,h:36,c:'pill'},
+    {n:'single',t:'Single',x:16,y:224,w:78,h:32,c:'chip'},{n:'multi',t:'Pack',x:100,y:224,w:64,h:32,c:'chip'},{n:'case',t:'Case',x:170,y:224,w:70,h:32,c:'chip'},
+    {n:'qtyminus',t:'−',x:16,y:268,w:56,h:48},{n:'qtyval',t:'[ qty ]',x:80,y:268,w:96,h:48},{n:'qtyplus',t:'+',x:184,y:268,w:56,h:48},
+    {n:'wheel',t:'wheel',x:248,y:224,w:56,h:120,c:'wheel'},
+    {n:'raw',t:'raw fields',x:16,y:330,w:288,h:26,c:'raw'},
+  ]
+};
+function loadPreset(k){ blocks.forEach(b=>b._el&&b._el.remove()); blocks=PRESETS[k].map(b=>({...b,id:++uid})); sel=null; render(); }
+
+function elFor(b){
+  let el=b._el;
+  if(!el){ el=document.createElement('div'); b._el=el;
+    el.innerHTML='<span class="tag"></span><span class="label"></span><span class="grip"></span>';
+    el.addEventListener('pointerdown',e=>startDrag(e,b,el)); canvas.appendChild(el); }
+  return el;
+}
+function paint(b){
+  const el=elFor(b); const off=(b.y+b.h)>SCREEN_H;
+  el.className='blk '+(b.c||'')+(b===sel?' sel':'')+(off?' off':'');
+  el.style.left=b.x*scale+'px'; el.style.top=b.y*scale+'px'; el.style.width=b.w*scale+'px'; el.style.height=b.h*scale+'px';
+  el.querySelector('.tag').textContent=b.n; el.querySelector('.label').textContent=b.t||b.n;
+}
+function render(){ [...canvas.querySelectorAll('.blk')].forEach(el=>{ if(!blocks.some(b=>b._el===el)) el.remove(); }); blocks.forEach(paint); showReadout(); persist(); }
+
+let drag=null;
+function startDrag(e,b,el){
+  e.preventDefault(); sel=b; blocks.forEach(paint);
+  const grip=e.target.classList.contains('grip');
+  drag={b,el,grip,sx:e.clientX,sy:e.clientY,ox:b.x,oy:b.y,ow:b.w,oh:b.h};
+  el.setPointerCapture(e.pointerId); el.style.cursor=grip?'nwse-resize':'grabbing';
+  window.addEventListener('pointermove',onDrag); window.addEventListener('pointerup',endDrag,{once:true});
+}
+function snap(v){ return document.getElementById('snap').checked?Math.round(v/8)*8:Math.round(v); }
+function onDrag(e){
+  if(!drag) return;
+  const dx=(e.clientX-drag.sx)/scale, dy=(e.clientY-drag.sy)/scale;
+  if(drag.grip){ drag.b.w=Math.max(16,snap(drag.ow+dx)); drag.b.h=Math.max(14,snap(drag.oh+dy)); }
+  else{ drag.b.x=snap(drag.ox+dx); drag.b.y=Math.max(0,snap(drag.oy+dy)); }
+  paint(drag.b); showReadout();
+}
+function endDrag(){ if(drag) drag.el.style.cursor='grab'; drag=null; window.removeEventListener('pointermove',onDrag); persist(); }
+
+function showReadout(){
+  const r=document.getElementById('readout'), d=document.getElementById('dims');
+  if(!sel){ r.textContent='none'; d.style.display='none'; return; }
+  d.style.display='grid'; inX.value=sel.x; inY.value=sel.y; inW.value=sel.w; inH.value=sel.h;
+  const bottom=sel.y+sel.h, off=bottom>SCREEN_H;
+  r.innerHTML='<b>'+sel.n+'</b> — bottom '+bottom+' dp '+(off?'<span style="color:#e0556a">(below fold)</span>':'<span style="color:#4fc77f">on screen</span>');
+}
+function bindInput(id,fn){ const el=document.getElementById(id); el.addEventListener('input',()=>{ if(!sel)return; fn(Math.max(0,+el.value||0)); paint(sel); showReadout(); persist(); }); }
+bindInput('inX',v=>sel.x=v); bindInput('inY',v=>sel.y=v); bindInput('inW',v=>sel.w=Math.max(16,v)); bindInput('inH',v=>sel.h=Math.max(14,v));
+
+function dup(){ if(!sel)return; const b={...sel,id:++uid,_el:null,x:sel.x+8,y:sel.y+8,n:sel.n+'-2'}; blocks.push(b); sel=b; render(); }
+function delBlock(){ if(!sel)return; sel._el&&sel._el.remove(); blocks=blocks.filter(b=>b!==sel); sel=null; render(); }
+function renameBlock(){ if(!sel)return; const v=prompt('label',sel.t||sel.n); if(v!=null){sel.t=v; paint(sel); persist();} }
+function exportJson(){
+  const data=blocks.map(b=>({name:b.n,x:b.x,y:b.y,w:b.w,h:b.h,off:(b.y+b.h)>SCREEN_H}));
+  const txt=JSON.stringify(data,null,1);
+  document.getElementById('out').value=txt; navigator.clipboard&&navigator.clipboard.writeText(txt);
+}
+
+// Lightweight autosave so an accidental reload doesn't lose work.
+const LS_KEY='label-canvas-blocks';
+function persist(){ try{ localStorage.setItem(LS_KEY, JSON.stringify(blocks.map(b=>({n:b.n,t:b.t,x:b.x,y:b.y,w:b.w,h:b.h,c:b.c})))); }catch(e){} }
+function restore(){ try{ const j=JSON.parse(localStorage.getItem(LS_KEY)||'null'); if(Array.isArray(j)&&j.length){ blocks=j.map(b=>({...b,id:++uid})); return true; } }catch(e){} return false; }
+
+applyScale();
+if(!restore()) loadPreset('current'); else render();
+</script>
+</body>
+</html>

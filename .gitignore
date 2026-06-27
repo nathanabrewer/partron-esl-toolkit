@@ -1,0 +1,32 @@
+# Dependencies
+node_modules/
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Build output
+dist/
+build/
+out/
+*.class
+
+# Secrets / local config — NEVER commit real gateway addresses or credentials
+.env
+.env.*
+!.env.example
+*.local
+secrets.*
+ck.txt          # curl cookie jar used by the gateway examples
+
+# Confidential vendor material — keep OUT of this open-source repo
+*.pdf
+*_manual_*.txt
+*datasheet*
+*confidential*
+
+# OS / editor cruft
+.DS_Store
+.idea/
+.vscode/
+*.swp
